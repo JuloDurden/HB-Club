@@ -525,7 +525,7 @@ class VHB_Club_Render {
 		$h = '<div class="vhbc-lieux' . ( count( $list ) > 1 ? ' vhbc-lieux--grid' : '' ) . '">';
 		foreach ( $list as $l ) {
 			$h .= '<article class="vhbc-card vhbc-lieu"><div class="vhbc-head">';
-			$h .= '<span class="vhbc-kicker">' . self::t( 'club' === $l['type'] ? 'Notre gymnase' : 'Gymnase partenaire' ) . '</span>';
+			$h .= '<span class="vhbc-kicker">' . self::t( 'club' === $l['type'] ? 'Notre gymnase' : ( 'autre' === $l['type'] ? 'Lieu' : 'Gymnase partenaire' ) ) . '</span>';
 			$h .= '<h3 class="vhbc-title">' . self::t( $l['nom'] ) . '</h3></div>';
 			if ( '' !== $l['adresse_complete'] ) {
 				$h .= '<div class="vhbc-addr">' . self::t( $l['adresse_complete'] ) . '</div>';

@@ -114,7 +114,19 @@ class VHB_Fetcher {
 	 *
 	 * @return array|null null si le flux est injoignable (non bloquant)
 	 */
-	public function lieux_ics( $competition_id ) {
+	public function lieux_ics( $competition_id, $structure = '' ) {
+		// Entente portée par un autre club : le flux iCal est celui du club porteur (sinon il est vide).
+		$structure = (string) $structure;
+		if ( '' !== $structure && $structure !== $this->club_id ) {
+			try {
+				$autre = self::parse_ics( $this->get( $this->ics_url( $competition_id, $structure ) ) );
+				if ( $autre ) {
+					return $autre;
+				}
+			} catch ( VHB_Fetch_Exception $e ) {
+				unset( $e ); // on essaie le flux de notre club
+			}
+		}
 		if ( '' === $this->club_id ) {
 			$this->warnings[] = 'Identifiant club FFHB non renseigné : lieux des matchs non récupérés.';
 			return null;
@@ -129,8 +141,9 @@ class VHB_Fetcher {
 		return self::parse_ics( $brut );
 	}
 
-	public function ics_url( $competition_id ) {
-		return 'https://competition-calendar.ffhandball.fr/c-' . rawurlencode( (string) $competition_id ) . '/s-' . rawurlencode( $this->club_id ) . '.ics';
+	public function ics_url( $competition_id, $structure = '' ) {
+		$s = '' !== (string) $structure ? (string) $structure : $this->club_id;
+		return 'https://competition-calendar.ffhandball.fr/c-' . rawurlencode( (string) $competition_id ) . '/s-' . rawurlencode( $s ) . '.ics';
 	}
 
 	public static function parse_ics( $brut ) {
@@ -217,6 +230,7 @@ class VHB_Fetcher {
 		}
 		$libelle   = (string) $nous['libelle'];
 		$id_nous   = (string) ( $nous['id'] ?? '' );
+		$structure = (string) ( $nous['ext_structureId'] ?? '' ); // club porteur de l'équipe (entente)
 		$poule_int = (string) ( $nous['pouleId'] ?? '' );
 
 		$poule = array();
@@ -245,7 +259,7 @@ class VHB_Fetcher {
 		$phase = (array) ( ( $d['phases'] ?? array() )[0] ?? array() );
 
 		// Source B : lieux.
-		$lieux = $this->lieux_ics( $comp );
+		$lieux = $this->lieux_ics( $comp, $structure );
 
 		$rencontres = array();
 		foreach ( (array) ( $d['rencontres'] ?? array() ) as $r ) {
@@ -348,7 +362,7 @@ class VHB_Fetcher {
 			'entente'          => ! empty( $cfg['entente'] ),
 			'publie'           => true,
 			'page'             => $url,
-			'ics'              => $this->ics_url( $comp ),
+			'ics'              => $this->ics_url( $comp, $structure ),
 			'poule_url'        => ! empty( $poule['ext_pouleId'] ) ? substr( $url, 0, strpos( $url, '/equipe-' ) ) . '/poule-' . $poule['ext_pouleId'] . '/' : '',
 			'lieux_ok'         => is_array( $lieux ),
 			'rencontres'       => $rencontres,

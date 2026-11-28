@@ -60,9 +60,16 @@
 			v.style.cssText = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; background: #0E1015;';
 			el.insertBefore( v, el.firstChild );
 		}
-		v.preload = 'metadata';
-		v.src = p.v + '#t=1';
-		if ( p.p ) { v.poster = p.p; }
+		if ( p.p ) {
+			// image mise en avant de la vidéo : affichée telle quelle (sans préchargement, sinon l'image de la vidéo la remplace)
+			v.poster = p.p;
+			v.preload = 'none';
+			v.src = p.v;
+		} else {
+			v.removeAttribute( 'poster' );
+			v.preload = 'metadata';
+			v.src = p.v + '#t=1'; // aperçu : l'image de la vidéo à 1 seconde
+		}
 		v.style.objectPosition = p.x + '% ' + p.y + '%';
 		if ( ! el.querySelector( '.vp' ) ) {
 			var b = document.createElement( 'span' );

@@ -3,7 +3,7 @@ Contributors: julodurden
 Tags: handball, club, sport, ffhb, résultats
 Requires at least: 6.1
 Requires PHP: 7.4
-Stable tag: 3.4.6
+Stable tag: 3.4.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -126,6 +126,11 @@ Copyright (C) 2026 Julien Clavel.
 Ce programme est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la Licence publique générale GNU (GPL) publiée par la Free Software Foundation, version 2 ou (à votre choix) toute version ultérieure. Il est distribué sans aucune garantie. Texte complet : fichier LICENSE.
 
 == Journal des versions ==
+
+= 3.4.7 =
+* Résultats FFHB : salles des ententes portées par un autre club. Le flux iCal des lieux est lu sur le club porteur de l'équipe (ex. entente tenue par Pignan : matchs à Fabrègues), puis sur notre club.
+* Vignettes vidéo : l'image mise en avant de la vidéo s'affiche (au lieu de l'image de la vidéo à 1 seconde).
+* Lieux : nouveau type « Autre lieu (stade, tournoi, événement) ».
 
 = 3.4.6 =
 * VHB > Photos : les vignettes des pages (photo 1, 2, 3) acceptent une vidéo de la médiathèque (MP4) : aperçu muet dans la vignette, lecture en grand au clic. Une photo peut aussi remplacer la vidéo de la maquette.

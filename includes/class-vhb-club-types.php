@@ -74,6 +74,7 @@ class VHB_Club_Types {
 	const TYPES_LIEU = array(
 		'club'       => 'Gymnase du club',
 		'partenaire' => 'Gymnase d\'un club en entente',
+		'autre'      => 'Autre lieu (stade, tournoi, événement)',
 	);
 
 	public static function init() {
