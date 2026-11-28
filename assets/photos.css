@@ -4,6 +4,7 @@
    pendant le zoom et elle « saute » par à-coups (Firefox notamment). */
 .vhb-ph-ok { will-change: transform; backface-visibility: hidden; }
 .vhb-ph-c { backface-visibility: hidden; }
+.vhb-ph-fixe { animation: none !important; }
 .vhb-ph-c { position: absolute; inset: 0; background-size: cover; background-repeat: no-repeat; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
 .vhb-ph-c.on { opacity: 1; }
 .vhb-ph-muet { color: transparent !important; }

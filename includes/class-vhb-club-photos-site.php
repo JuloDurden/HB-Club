@@ -246,7 +246,7 @@ class VHB_Club_Photos_Site {
 			<?php if ( isset( $_GET['ok'] ) ) : // phpcs:ignore ?>
 				<div class="notice notice-success is-dismissible"><p>Photos enregistrées. Le cache des pages a été vidé.</p></div>
 			<?php endif; ?>
-			<p class="description" style="max-width:820px">Les photos des pages de la refonte, choisies dans la médiathèque. Un <strong>en-tête</strong> peut avoir plusieurs photos : elles défilent en fondu. Cliquez sur une photo pour placer son <strong>point de cadrage</strong> (ce qui doit rester visible quand la photo est recadrée). Format conseillé : paysage, 2000 px de large pour un en-tête, 1200 px pour une vignette. Pensez au texte alternatif dans la médiathèque. Un emplacement vide garde le fond de la maquette.</p>
+			<p class="description" style="max-width:820px">Les photos des pages de la refonte, choisies dans la médiathèque. Un <strong>en-tête</strong> peut avoir plusieurs photos : elles défilent en fondu. Cliquez sur une photo pour placer son <strong>point de cadrage</strong> (ce qui doit rester visible quand la photo est recadrée). Format conseillé : paysage, 2000 px de large pour un en-tête (1600 px au minimum : une photo plus petite est agrandie, devient floue et ses détails fins tremblent pendant l'effet de zoom), 1200 px pour une vignette. Pensez au texte alternatif dans la médiathèque. Un emplacement vide garde le fond de la maquette.</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="vhb_club_photos_site">
 				<?php wp_nonce_field( 'vhb_club_photos_site' ); ?>
@@ -258,12 +258,13 @@ class VHB_Club_Photos_Site {
 						$list = array();
 						foreach ( (array) ( $all[ $page ][ $slot ] ?? array() ) as $p ) {
 							$src = wp_get_attachment_image_src( $p['id'], 'medium_large' );
+							$meta = wp_get_attachment_metadata( $p['id'] );
 							if ( $src ) {
-								$list[] = array( 'id' => $p['id'], 'x' => $p['x'], 'y' => $p['y'], 'src' => $src[0] );
+								$list[] = array( 'id' => $p['id'], 'x' => $p['x'], 'y' => $p['y'], 'src' => $src[0], 'w' => (int) ( $meta['width'] ?? 0 ) );
 							}
 						}
 						?>
-						<div class="vhbps-slot<?php echo $s[1] ? ' vhbps-multi' : ''; ?>" data-multi="<?php echo $s[1] ? '1' : '0'; ?>">
+						<div class="vhbps-slot<?php echo $s[1] ? ' vhbps-multi' : ''; ?>" data-multi="<?php echo $s[1] ? '1' : '0'; ?>" data-min="<?php echo 'hero' === $slot ? 1600 : 900; ?>">
 							<div class="vhbps-tete"><strong><?php echo esc_html( $s[0] ); ?></strong><?php echo $s[1] ? ' <span class="vhbc-badge">plusieurs photos</span>' : ''; ?></div>
 							<div class="vhbps-photos"></div>
 							<input type="hidden" class="vhbps-val" name="photos[<?php echo esc_attr( $page ); ?>][<?php echo esc_attr( $slot ); ?>]" value="<?php echo esc_attr( wp_json_encode( $list ) ); ?>">
@@ -292,18 +293,20 @@ class VHB_Club_Photos_Site {
 			.vhbps-outils{position:absolute;top:4px;right:4px;display:flex;gap:4px}
 			.vhbps-outils button{border:0;border-radius:4px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:1;padding:5px 7px;cursor:pointer}
 			.vhbps-actions{margin:10px 0 0}
+			.vhbps-petite{position:absolute;left:4px;bottom:4px;right:4px;background:#d63638;color:#fff;font-size:11px;line-height:1.3;padding:3px 6px;border-radius:4px}
 		</style>
 		<script>
 		( function () {
 			document.querySelectorAll( '.vhbps-slot' ).forEach( function ( slot ) {
 				var multi = slot.getAttribute( 'data-multi' ) === '1';
+				var mini = parseInt( slot.getAttribute( 'data-min' ), 10 ) || 0;
 				var val = slot.querySelector( '.vhbps-val' );
 				var zone = slot.querySelector( '.vhbps-photos' );
 				var liste = [];
 				try { liste = JSON.parse( val.value ) || []; } catch ( e ) { liste = []; }
 				var frame = null;
 				function sauver() {
-					val.value = JSON.stringify( liste.map( function ( p ) { return { id: p.id, x: p.x, y: p.y, src: p.src }; } ) );
+					val.value = JSON.stringify( liste.map( function ( p ) { return { id: p.id, x: p.x, y: p.y, src: p.src, w: p.w || 0 }; } ) );
 				}
 				function rendre() {
 					zone.innerHTML = '';
@@ -332,6 +335,14 @@ class VHB_Club_Photos_Site {
 						}
 						o.appendChild( bouton( '×', 'Retirer', function () { liste.splice( i, 1 ); sauver(); rendre(); } ) );
 						b.appendChild( img ); b.appendChild( pt ); b.appendChild( o );
+						// photo trop petite : agrandie à l'écran, elle devient floue et ses détails fins (filet, rayures) tremblent pendant le zoom de l'en-tête
+						if ( p.w ? p.w < mini : false ) {
+							var w = document.createElement( 'span' );
+							w.className = 'vhbps-petite';
+							w.textContent = p.w + ' px : trop petite (' + mini + ' px conseillés)';
+							w.title = 'Agrandie à l\'écran, la photo devient floue et ses détails fins peuvent trembler pendant l\'effet de zoom.';
+							b.appendChild( w );
+						}
 						b.addEventListener( 'click', function ( e ) {
 							if ( e.target.tagName === 'BUTTON' ) { return; }
 							var r = img.getBoundingClientRect();
@@ -357,7 +368,7 @@ class VHB_Club_Photos_Site {
 						if ( ! multi ) { liste = []; sel = sel.slice( 0, 1 ); }
 						sel.forEach( function ( a ) {
 							var s = a.sizes ? ( a.sizes.medium_large || a.sizes.large || a.sizes.medium ) : null;
-							liste.push( { id: a.id, x: 50, y: 50, src: s ? s.url : a.url } );
+							liste.push( { id: a.id, x: 50, y: 50, src: s ? s.url : a.url, w: a.width || 0 } );
 						} );
 						sauver(); rendre();
 					} );

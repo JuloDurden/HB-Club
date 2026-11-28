@@ -50,7 +50,11 @@
 		tous( '.vhb2-hero .vhb2-kbz' ).forEach( function ( el ) { poser( el, P.hero ); } );
 		tous( '.vhb2-sec .vhb2-kbz' ).forEach( function ( el, i ) { poser( el, P[ 'sec' + ( i + 1 ) ] ); } );
 	} else if ( D.page !== 'accueil' ) {
-		tous( '.vhb3-d .kb, .vhb3-m .kb' ).forEach( function ( el ) { poser( el, P.hero ); } );
+		tous( '.vhb3-d .kb, .vhb3-m .kb' ).forEach( function ( el ) {
+			if ( P.hero && P.hero.length ) { poser( el, P.hero ); return; }
+			// en-tête sans photo : les rayures de la maquette restent fixes (zoomées, elles scintillent)
+			el.classList.add( 'vhb-ph-fixe' );
+		} );
 		[ '.vhb3-d', '.vhb3-m' ].forEach( function ( v ) {
 			tous( v + ' .phw > .ph' ).forEach( function ( el, i ) { poser( el, P[ 'photo' + ( i + 1 ) ], el.parentNode ); } );
 		} );
