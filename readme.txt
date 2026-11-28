@@ -3,7 +3,7 @@ Contributors: julodurden
 Tags: handball, club, sport, ffhb, résultats
 Requires at least: 6.1
 Requires PHP: 7.4
-Stable tag: 3.4.3
+Stable tag: 3.4.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -126,6 +126,9 @@ Copyright (C) 2026 Julien Clavel.
 Ce programme est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la Licence publique générale GNU (GPL) publiée par la Free Software Foundation, version 2 ou (à votre choix) toute version ultérieure. Il est distribué sans aucune garantie. Texte complet : fichier LICENSE.
 
 == Journal des versions ==
+
+= 3.4.4 =
+* En-têtes photo des pages de la refonte : l'image ne « saute » plus pendant l'effet de zoom (calque composé par le navigateur).
 
 = 3.4.3 =
 * Coupe terminée : quand la FFHB retire la page de l'équipe (404) après son élimination et que tous ses matchs de coupe sont joués, les résultats sont gardés, la récupération s'arrête et l'erreur disparaît (« Terminée » dans Résultats FFHB). Elle reprend si l'adresse de la coupe change.

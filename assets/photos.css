@@ -1,5 +1,9 @@
 /* Pages de la refonte (VHB 3.4.0) : photos des emplacements, squelettes de chargement */
 .vhb-ph-ok { background: #1A1D24 !important; color: transparent !important; overflow: hidden; }
+/* En-tête animé (zoom lent) : calque composé une fois pour toutes, sinon le navigateur recalcule l'image
+   pendant le zoom et elle « saute » par à-coups (Firefox notamment). */
+.vhb-ph-ok { will-change: transform; backface-visibility: hidden; }
+.vhb-ph-c { backface-visibility: hidden; }
 .vhb-ph-c { position: absolute; inset: 0; background-size: cover; background-repeat: no-repeat; opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
 .vhb-ph-c.on { opacity: 1; }
 .vhb-ph-muet { color: transparent !important; }
