@@ -46,7 +46,8 @@ class VHB_Club_Photos_Site {
 				array(
 					'hero'   => array( 'En-tête : une séance BabyHand', true ),
 					'photo1' => array( 'Jeux d\'éveil parent-enfant', false ),
-					'photo2' => array( 'Jeux collectifs', false ),
+					'photo2' => array( 'Le BabyHand en vidéo', false ),
+					'photo3' => array( 'Jeux collectifs', false ),
 				),
 			),
 			'u9'          => array(
@@ -100,6 +101,16 @@ class VHB_Club_Photos_Site {
 		}
 	}
 
+	/** Les vignettes (photo1, photo2...) acceptent une vidéo de la médiathèque ; les en-têtes, non. */
+	public static function video_ok( $slot ) {
+		return 0 === strpos( (string) $slot, 'photo' );
+	}
+
+	/** Vidéo de la médiathèque (fichier lisible par le navigateur). */
+	private static function est_video( $id ) {
+		return 0 === strpos( (string) get_post_mime_type( $id ), 'video/' );
+	}
+
 	private static function pct( $v ) {
 		return max( 0, min( 100, (int) round( (float) $v ) ) );
 	}
@@ -131,6 +142,18 @@ class VHB_Club_Photos_Site {
 		$out = array();
 		foreach ( (array) ( $all[ $page ] ?? array() ) as $slot => $list ) {
 			foreach ( $list as $p ) {
+				if ( self::video_ok( $slot ) && self::est_video( $p['id'] ) ) {
+					$poster         = get_the_post_thumbnail_url( $p['id'], 'large' );
+					$out[ $slot ][] = array(
+						't' => 'v',
+						'v' => (string) wp_get_attachment_url( $p['id'] ),
+						'p' => $poster ? $poster : '',
+						'a' => trim( (string) get_the_title( $p['id'] ) ),
+						'x' => $p['x'],
+						'y' => $p['y'],
+					);
+					continue;
+				}
 				$g = wp_get_attachment_image_src( $p['id'], '2048x2048' );
 				if ( ! $g ) {
 					$g = wp_get_attachment_image_src( $p['id'], 'full' );
@@ -246,7 +269,7 @@ class VHB_Club_Photos_Site {
 			<?php if ( isset( $_GET['ok'] ) ) : // phpcs:ignore ?>
 				<div class="notice notice-success is-dismissible"><p>Photos enregistrées. Le cache des pages a été vidé.</p></div>
 			<?php endif; ?>
-			<p class="description" style="max-width:820px">Les photos des pages de la refonte, choisies dans la médiathèque. Un <strong>en-tête</strong> peut avoir plusieurs photos : elles défilent en fondu. Cliquez sur une photo pour placer son <strong>point de cadrage</strong> (ce qui doit rester visible quand la photo est recadrée). Format conseillé : paysage, 2000 px de large pour un en-tête (1600 px au minimum : une photo plus petite est agrandie, devient floue et ses détails fins tremblent pendant l'effet de zoom), 1200 px pour une vignette. Pensez au texte alternatif dans la médiathèque. Un emplacement vide garde le fond de la maquette.</p>
+			<p class="description" style="max-width:820px">Les photos des pages de la refonte, choisies dans la médiathèque. Un <strong>en-tête</strong> peut avoir plusieurs photos : elles défilent en fondu. Cliquez sur une photo pour placer son <strong>point de cadrage</strong> (ce qui doit rester visible quand la photo est recadrée). Les vignettes acceptent aussi une <strong>vidéo</strong> de la médiathèque (MP4, 720p, 3 minutes au plus : environ 20 Mo ; image d'aperçu : celle de la vidéo à 1 seconde, ou son image mise en avant). Format conseillé des photos : paysage, 2000 px de large pour un en-tête (1600 px au minimum : une photo plus petite est agrandie, devient floue et ses détails fins tremblent pendant l'effet de zoom), 1200 px pour une vignette. Pensez au texte alternatif dans la médiathèque. Un emplacement vide garde le fond de la maquette.</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="vhb_club_photos_site">
 				<?php wp_nonce_field( 'vhb_club_photos_site' ); ?>
@@ -257,6 +280,10 @@ class VHB_Club_Photos_Site {
 					foreach ( $def[1] as $slot => $s ) :
 						$list = array();
 						foreach ( (array) ( $all[ $page ][ $slot ] ?? array() ) as $p ) {
+							if ( self::video_ok( $slot ) && self::est_video( $p['id'] ) ) {
+								$list[] = array( 'id' => $p['id'], 'x' => $p['x'], 'y' => $p['y'], 'src' => (string) wp_get_attachment_url( $p['id'] ), 'v' => 1 );
+								continue;
+							}
 							$src = wp_get_attachment_image_src( $p['id'], 'medium_large' );
 							$meta = wp_get_attachment_metadata( $p['id'] );
 							if ( $src ) {
@@ -264,11 +291,11 @@ class VHB_Club_Photos_Site {
 							}
 						}
 						?>
-						<div class="vhbps-slot<?php echo $s[1] ? ' vhbps-multi' : ''; ?>" data-multi="<?php echo $s[1] ? '1' : '0'; ?>" data-min="<?php echo 'hero' === $slot ? 1600 : 900; ?>">
-							<div class="vhbps-tete"><strong><?php echo esc_html( $s[0] ); ?></strong><?php echo $s[1] ? ' <span class="vhbc-badge">plusieurs photos</span>' : ''; ?></div>
+						<div class="vhbps-slot<?php echo $s[1] ? ' vhbps-multi' : ''; ?>" data-multi="<?php echo $s[1] ? '1' : '0'; ?>" data-min="<?php echo 'hero' === $slot ? 1600 : 900; ?>" data-video="<?php echo self::video_ok( $slot ) ? '1' : '0'; ?>">
+							<div class="vhbps-tete"><strong><?php echo esc_html( $s[0] ); ?></strong><?php echo $s[1] ? ' <span class="vhbc-badge">plusieurs photos</span>' : ''; ?><?php echo self::video_ok( $slot ) ? ' <span class="vhbc-badge">photo ou vidéo</span>' : ''; ?></div>
 							<div class="vhbps-photos"></div>
 							<input type="hidden" class="vhbps-val" name="photos[<?php echo esc_attr( $page ); ?>][<?php echo esc_attr( $slot ); ?>]" value="<?php echo esc_attr( wp_json_encode( $list ) ); ?>">
-							<p class="vhbps-actions"><button type="button" class="button vhbps-ajouter"><?php echo $s[1] ? 'Ajouter des photos' : 'Choisir une photo'; ?></button></p>
+							<p class="vhbps-actions"><button type="button" class="button vhbps-ajouter"><?php echo $s[1] ? 'Ajouter des photos' : ( self::video_ok( $slot ) ? 'Choisir une photo ou une vidéo' : 'Choisir une photo' ); ?></button></p>
 						</div>
 					<?php endforeach; ?>
 					</div>
@@ -287,7 +314,9 @@ class VHB_Club_Photos_Site {
 			.vhbps-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 			.vhbps-vide{color:#646970;font-size:12px;padding:18px 0;grid-column:1/-1}
 			.vhbps-ph{position:relative;border-radius:6px;overflow:hidden;background:#f0f0f1;line-height:0;cursor:crosshair}
-			.vhbps-ph img{width:100%;height:110px;object-fit:cover;display:block}
+			.vhbps-ph img,.vhbps-ph video{width:100%;height:110px;object-fit:cover;display:block;background:#1d2327}
+			.vhbps-ph video{object-position:var(--x,50%) var(--y,50%)}
+			.vhbps-v{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;line-height:1.3;padding:2px 6px;border-radius:4px}
 			.vhbps-pt{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #FF6A3D,0 1px 4px rgba(0,0,0,.5);pointer-events:none}
 			.vhbps-ph img{object-position:var(--x,50%) var(--y,50%)}
 			.vhbps-outils{position:absolute;top:4px;right:4px;display:flex;gap:4px}
@@ -300,13 +329,14 @@ class VHB_Club_Photos_Site {
 			document.querySelectorAll( '.vhbps-slot' ).forEach( function ( slot ) {
 				var multi = slot.getAttribute( 'data-multi' ) === '1';
 				var mini = parseInt( slot.getAttribute( 'data-min' ), 10 ) || 0;
+				var video = slot.getAttribute( 'data-video' ) === '1';
 				var val = slot.querySelector( '.vhbps-val' );
 				var zone = slot.querySelector( '.vhbps-photos' );
 				var liste = [];
 				try { liste = JSON.parse( val.value ) || []; } catch ( e ) { liste = []; }
 				var frame = null;
 				function sauver() {
-					val.value = JSON.stringify( liste.map( function ( p ) { return { id: p.id, x: p.x, y: p.y, src: p.src, w: p.w || 0 }; } ) );
+					val.value = JSON.stringify( liste.map( function ( p ) { return { id: p.id, x: p.x, y: p.y, src: p.src, w: p.w || 0, v: p.v ? 1 : 0 }; } ) );
 				}
 				function rendre() {
 					zone.innerHTML = '';
@@ -322,8 +352,15 @@ class VHB_Club_Photos_Site {
 						b.title = 'Cliquer pour placer le point de cadrage';
 						b.style.setProperty( '--x', p.x + '%' );
 						b.style.setProperty( '--y', p.y + '%' );
-						var img = document.createElement( 'img' );
-						img.src = p.src; img.alt = '';
+						var img;
+						if ( p.v ) {
+							// vidéo : aperçu de l'image à 1 seconde, sans son
+							img = document.createElement( 'video' );
+							img.src = p.src + '#t=1'; img.muted = true; img.preload = 'metadata'; img.setAttribute( 'playsinline', '' );
+						} else {
+							img = document.createElement( 'img' );
+							img.src = p.src; img.alt = '';
+						}
 						var pt = document.createElement( 'span' );
 						pt.className = 'vhbps-pt';
 						pt.style.left = p.x + '%'; pt.style.top = p.y + '%';
@@ -335,8 +372,14 @@ class VHB_Club_Photos_Site {
 						}
 						o.appendChild( bouton( '×', 'Retirer', function () { liste.splice( i, 1 ); sauver(); rendre(); } ) );
 						b.appendChild( img ); b.appendChild( pt ); b.appendChild( o );
+						if ( p.v ) {
+							var vv = document.createElement( 'span' );
+							vv.className = 'vhbps-v';
+							vv.textContent = '▶ Vidéo';
+							b.appendChild( vv );
+						}
 						// photo trop petite : agrandie à l'écran, elle devient floue et ses détails fins (filet, rayures) tremblent pendant le zoom de l'en-tête
-						if ( p.w ? p.w < mini : false ) {
+						if ( p.v ? false : ( p.w ? p.w < mini : false ) ) {
 							var w = document.createElement( 'span' );
 							w.className = 'vhbps-petite';
 							w.textContent = p.w + ' px : trop petite (' + mini + ' px conseillés)';
@@ -352,7 +395,7 @@ class VHB_Club_Photos_Site {
 						} );
 						zone.appendChild( b );
 					} );
-					slot.querySelector( '.vhbps-ajouter' ).textContent = multi ? 'Ajouter des photos' : ( liste.length ? 'Remplacer' : 'Choisir une photo' );
+					slot.querySelector( '.vhbps-ajouter' ).textContent = multi ? 'Ajouter des photos' : ( liste.length ? 'Remplacer' : ( video ? 'Choisir une photo ou une vidéo' : 'Choisir une photo' ) );
 				}
 				function bouton( t, titre, f ) {
 					var x = document.createElement( 'button' );
@@ -362,11 +405,15 @@ class VHB_Club_Photos_Site {
 				}
 				slot.querySelector( '.vhbps-ajouter' ).addEventListener( 'click', function () {
 					if ( ! window.wp || ! window.wp.media ) { return; }
-					frame = frame || window.wp.media( { title: 'Photos', library: { type: 'image' }, multiple: multi ? 'add' : false } );
+					frame = frame || window.wp.media( { title: video ? 'Photo ou vidéo' : 'Photos', library: { type: video ? [ 'image', 'video' ] : 'image' }, multiple: multi ? 'add' : false } );
 					frame.off( 'select' ).on( 'select', function () {
 						var sel = frame.state().get( 'selection' ).toJSON();
 						if ( ! multi ) { liste = []; sel = sel.slice( 0, 1 ); }
 						sel.forEach( function ( a ) {
+							if ( a.type === 'video' ) {
+								if ( video ) { liste.push( { id: a.id, x: 50, y: 50, src: a.url, v: 1 } ); }
+								return;
+							}
 							var s = a.sizes ? ( a.sizes.medium_large || a.sizes.large || a.sizes.medium ) : null;
 							liste.push( { id: a.id, x: 50, y: 50, src: s ? s.url : a.url, w: a.width || 0 } );
 						} );
@@ -394,7 +441,7 @@ class VHB_Club_Photos_Site {
 				$list = json_decode( (string) ( $in[ $page ][ $slot ] ?? '[]' ), true );
 				foreach ( is_array( $list ) ? $list : array() as $p ) {
 					$id = absint( $p['id'] ?? 0 );
-					if ( ! $id || ! wp_attachment_is_image( $id ) ) {
+					if ( ! $id || ! ( wp_attachment_is_image( $id ) || ( self::video_ok( $slot ) && self::est_video( $id ) ) ) ) {
 						continue;
 					}
 					$out[ $page ][ $slot ][] = array(

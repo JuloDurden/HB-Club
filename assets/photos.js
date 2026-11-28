@@ -43,6 +43,55 @@
 			}, 6000 );
 		}
 	}
+	// vignette vidéo (VHB > Photos) : aperçu muet dans la vignette, lecture en grand dans la modale de la page
+	var LECTURE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M8 5.5v13l11-6.5z"></path></svg>';
+	function videoPoser( el, p, phw ) {
+		if ( ! el || el.classList.contains( 'vhb-ph-ok' ) ) { return; }
+		if ( window.getComputedStyle( el ).position === 'static' ) { el.style.position = 'relative'; }
+		el.classList.add( 'vhb-ph-ok' );
+		var v = el.querySelector( 'video' );
+		if ( ! v ) {
+			v = document.createElement( 'video' );
+			v.className = 'vidv';
+			v.muted = true;
+			v.setAttribute( 'muted', '' );
+			v.setAttribute( 'playsinline', '' );
+			v.setAttribute( 'aria-hidden', 'true' );
+			v.style.cssText = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; background: #0E1015;';
+			el.insertBefore( v, el.firstChild );
+		}
+		v.preload = 'metadata';
+		v.src = p.v + '#t=1';
+		if ( p.p ) { v.poster = p.p; }
+		v.style.objectPosition = p.x + '% ' + p.y + '%';
+		if ( ! el.querySelector( '.vp' ) ) {
+			var b = document.createElement( 'span' );
+			b.className = 'vp';
+			b.style.cssText = 'position: relative; z-index: 1; width: 64px; height: 64px; border-radius: 50%; background: #0E1015; display: flex; align-items: center; justify-content: center;';
+			b.innerHTML = LECTURE;
+			el.appendChild( b );
+		}
+		if ( phw ) {
+			phw.setAttribute( 'data-modale-type', 'video' );
+			phw.setAttribute( 'data-modale', p.v );
+			if ( p.a ) { phw.setAttribute( 'data-modale-titre', p.a ); }
+			phw.setAttribute( 'aria-label', 'Voir la vidéo en grand' );
+		}
+	}
+	// une photo remplace la vidéo de la maquette : la vignette redevient une photo
+	function sansVideo( el, phw ) {
+		Array.prototype.forEach.call( el.querySelectorAll( 'video, .vp' ), function ( x ) { x.parentNode.removeChild( x ); } );
+		if ( phw ) {
+			phw.setAttribute( 'data-modale-type', 'image' );
+			phw.setAttribute( 'aria-label', 'Agrandir la photo' );
+		}
+	}
+	function vignette( el, liste ) {
+		if ( ! liste || ! liste.length ) { return; }
+		if ( liste[ 0 ].t === 'v' ) { videoPoser( el, liste[ 0 ], el.parentNode ); return; }
+		if ( el.querySelector( 'video' ) ) { sansVideo( el, el.parentNode ); }
+		poser( el, liste, el.parentNode );
+	}
 	function tous( sel ) { return Array.prototype.slice.call( document.querySelectorAll( sel ) ); }
 
 	// 1. Photos
@@ -56,7 +105,7 @@
 			el.classList.add( 'vhb-ph-fixe' );
 		} );
 		[ '.vhb3-d', '.vhb3-m' ].forEach( function ( v ) {
-			tous( v + ' .phw > .ph' ).forEach( function ( el, i ) { poser( el, P[ 'photo' + ( i + 1 ) ], el.parentNode ); } );
+			tous( v + ' .phw > .ph' ).forEach( function ( el, i ) { vignette( el, P[ 'photo' + ( i + 1 ) ] ); } );
 		} );
 	}
 
