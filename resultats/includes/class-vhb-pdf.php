@@ -231,6 +231,206 @@ class VHB_Pdf {
 		return $out;
 	}
 
+	/* ------------------------------------------------------------------ */
+	/* Réécriture : feuille anonymisée                                     */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Nouveau PDF, non chiffré, dont chaque texte affiché (opérateurs Tj et TJ des pages)
+	 * passe par $filtre (texte UTF-8 → texte UTF-8). Les autres objets sont recopiés.
+	 *
+	 * @param callable $filtre function( string $texte ) : string
+	 * @return string contenu du nouveau PDF
+	 * @throws RuntimeException structure non prise en charge (objets compressés, flux illisible)
+	 */
+	public function reecrire( callable $filtre ) {
+		if ( preg_match( '#/Type\s*/ObjStm#', $this->raw ) ) {
+			throw new RuntimeException( 'PDF à objets compressés : réécriture non prise en charge.' );
+		}
+		$chiffre = preg_match( '#/Encrypt\s+(\d+)\s+\d+\s+R#', $this->raw, $em ) ? (int) $em[1] : 0;
+		$root    = preg_match_all( '#/Root\s+(\d+)\s+(\d+)\s+R#', $this->raw, $rm ) ? end( $rm[1] ) . ' ' . end( $rm[2] ) . ' R' : '';
+		$info    = preg_match_all( '#/Info\s+(\d+)\s+(\d+)\s+R#', $this->raw, $im ) ? end( $im[1] ) . ' ' . end( $im[2] ) . ' R' : '';
+		if ( '' === $root ) {
+			throw new RuntimeException( 'PDF sans catalogue.' );
+		}
+		$id = preg_match_all( '#/ID\s*\[\s*(<[0-9A-Fa-f\s]*>)\s*(<[0-9A-Fa-f\s]*>)\s*\]#', $this->raw, $idm ) ? '[' . end( $idm[1] ) . ' ' . end( $idm[2] ) . ']' : '';
+		$metadata_en_clair = (bool) preg_match( '#/EncryptMetadata\s+false#', $this->raw );
+
+		// Flux de contenu des pages : ceux dont on réécrit le texte.
+		$contenus = array();
+		foreach ( $this->pages() as $pg ) {
+			$d = $this->objs[ $pg ]['dict'];
+			if ( preg_match( '#/Contents\s*\[([^\]]*)\]#', $d, $cm ) ) {
+				preg_match_all( '#(\d+)\s+\d+\s+R#', $cm[1], $refs );
+				foreach ( $refs[1] as $r ) {
+					$contenus[ (int) $r ] = true;
+				}
+			} elseif ( preg_match( '#/Contents\s+(\d+)\s+\d+\s+R#', $d, $cm ) ) {
+				$contenus[ (int) $cm[1] ] = true;
+			}
+		}
+		if ( ! $contenus ) {
+			throw new RuntimeException( 'PDF sans contenu de page.' );
+		}
+
+		$out     = "%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";
+		$offsets = array();
+		ksort( $this->objs );
+		foreach ( $this->objs as $num => $o ) {
+			if ( $num === $chiffre || preg_match( '#/Type\s*/XRef#', $o['dict'] ) ) {
+				continue;
+			}
+			$dict = null !== $this->key ? $this->dechiffrer_chaines( $o['dict'] ) : $o['dict'];
+			$data = null;
+			if ( null !== $o['stream'] ) {
+				$brut = $o['stream'];
+				if ( null !== $this->key && ! ( $metadata_en_clair && preg_match( '#/Type\s*/Metadata#', $o['dict'] ) ) ) {
+					$brut = strlen( $brut ) >= 32 ? openssl_decrypt( substr( $brut, 16 ), 'aes-256-cbc', $this->key, OPENSSL_RAW_DATA, substr( $brut, 0, 16 ) ) : '';
+					if ( false === $brut ) {
+						throw new RuntimeException( 'Flux ' . $num . ' indéchiffrable.' );
+					}
+				}
+				if ( isset( $contenus[ $num ] ) ) {
+					$c = $this->stream( $num );
+					if ( '' === $c ) {
+						throw new RuntimeException( 'Contenu de page ' . $num . ' illisible.' );
+					}
+					$brut = gzcompress( self::filtrer_contenu( $c, $filtre ) );
+					$dict = preg_replace( '#/Filter\s*(/\w+|\[[^\]]*\])#', '', $dict );
+					$dict = preg_replace( '#/DecodeParms\s*(<<.*?>>|\[[^\]]*\])#s', '', $dict );
+					$dict = preg_replace( '#>>\s*$#', ' /Filter /FlateDecode >>', rtrim( $dict ) );
+				}
+				$data = $brut;
+				$dict = preg_replace( '#/Length\s+\d+(\s+\d+\s+R)?#', '/Length ' . strlen( $data ), $dict, 1 );
+			}
+			$offsets[ $num ] = strlen( $out );
+			$out            .= $num . " 0 obj\n" . trim( $dict ) . "\n";
+			if ( null !== $data ) {
+				$out .= "stream\n" . $data . "\nendstream\n";
+			}
+			$out .= "endobj\n";
+		}
+		$taille = max( array_keys( $offsets ) ) + 1;
+		$xref   = strlen( $out );
+		$out   .= "xref\n0 " . $taille . "\n0000000000 65535 f \n";
+		for ( $i = 1; $i < $taille; $i++ ) {
+			$out .= isset( $offsets[ $i ] ) ? sprintf( "%010d 00000 n \n", $offsets[ $i ] ) : "0000000000 65535 f \n";
+		}
+		$out .= "trailer\n<< /Size " . $taille . ' /Root ' . $root . ( '' !== $info ? ' /Info ' . $info : '' ) . ( '' !== $id ? ' /ID ' . $id : '' ) . " >>\nstartxref\n" . $xref . "\n%%EOF\n";
+		return $out;
+	}
+
+	/** Chaînes d'un dictionnaire chiffré, réécrites en clair (hexadécimal). */
+	private function dechiffrer_chaines( $d ) {
+		$out = '';
+		$n   = strlen( $d );
+		for ( $p = 0; $p < $n; ) {
+			$ch = $d[ $p ];
+			if ( '(' === $ch ) {
+				$out .= '<' . bin2hex( $this->dechiffrer( self::literal( $d, $p ) ) ) . '>';
+				continue;
+			}
+			if ( '<' === $ch && '<' !== ( $d[ $p + 1 ] ?? '' ) && '<' !== ( $d[ $p - 1 ] ?? '' ) ) {
+				$e = strpos( $d, '>', $p );
+				if ( false === $e ) {
+					break;
+				}
+				$hex  = preg_replace( '/[^0-9A-Fa-f]/', '', substr( $d, $p + 1, $e - $p - 1 ) );
+				$out .= '<' . bin2hex( $this->dechiffrer( (string) hex2bin( strlen( $hex ) % 2 ? $hex . '0' : $hex ) ) ) . '>';
+				$p    = $e + 1;
+				continue;
+			}
+			$out .= $ch;
+			++$p;
+		}
+		return $out;
+	}
+
+	private function dechiffrer( $s ) {
+		if ( strlen( $s ) < 32 ) {
+			return '';
+		}
+		$c = openssl_decrypt( substr( $s, 16 ), 'aes-256-cbc', $this->key, OPENSSL_RAW_DATA, substr( $s, 0, 16 ) );
+		return false === $c ? '' : $c;
+	}
+
+	/** Réécrit les textes Tj / TJ d'un flux de contenu. */
+	private static function filtrer_contenu( $c, callable $filtre ) {
+		$out  = '';
+		$last = 0;
+		$n    = strlen( $c );
+		$op   = function ( &$p ) use ( $c, $n ) {
+			while ( $p < $n && false !== strpos( " \t\r\n\f\0", $c[ $p ] ) ) {
+				++$p;
+			}
+			$d = $p;
+			while ( $p < $n && preg_match( '/[A-Za-z\'"*]/', $c[ $p ] ) ) {
+				++$p;
+			}
+			return substr( $c, $d, $p - $d );
+		};
+		for ( $p = 0; $p < $n; ) {
+			$ch = $c[ $p ];
+			if ( '%' === $ch ) {
+				$e = strcspn( $c, "\r\n", $p );
+				$p += $e;
+				continue;
+			}
+			if ( 'B' === $ch && 'BI' === substr( $c, $p, 2 ) && ( 0 === $p || ctype_space( $c[ $p - 1 ] ) ) ) {
+				// image en ligne : données binaires jusqu'à EI
+				if ( preg_match( '/\sEI(\s|$)/', $c, $em, PREG_OFFSET_CAPTURE, $p ) ) {
+					$p = $em[0][1] + 3;
+					continue;
+				}
+				break;
+			}
+			if ( '(' === $ch || '[' === $ch ) {
+				$debut = $p;
+				$texte = '';
+				if ( '(' === $ch ) {
+					$texte = self::literal( $c, $p );
+				} else {
+					++$p;
+					while ( $p < $n && ']' !== $c[ $p ] ) {
+						if ( '(' === $c[ $p ] ) {
+							$texte .= self::literal( $c, $p );
+						} elseif ( '<' === $c[ $p ] ) {
+							$e      = strpos( $c, '>', $p );
+							$e      = false === $e ? $n : $e;
+							$texte .= (string) hex2bin( preg_replace( '/[^0-9A-Fa-f]/', '', substr( $c, $p + 1, $e - $p - 1 ) ) );
+							$p      = $e + 1;
+						} else {
+							++$p;
+						}
+					}
+					++$p;
+				}
+				$q  = $p;
+				$o  = $op( $q );
+				if ( ( '(' === $ch && 'Tj' === $o ) || ( '[' === $ch && 'TJ' === $o ) ) {
+					$u = self::utf8( $texte );
+					$v = (string) call_user_func( $filtre, $u );
+					if ( $v !== $u ) {
+						$w    = self::winansi( $v );
+						$out .= substr( $c, $last, $debut - $last ) . '(' . strtr( $w, array( '\\' => '\\\\', '(' => '\\(', ')' => '\\)', "\r" => '\\r', "\n" => '\\n' ) ) . ') Tj';
+						$last = $q;
+					}
+					$p = $q;
+				}
+				continue;
+			}
+			++$p;
+		}
+		return $out . substr( $c, $last );
+	}
+
+	private static function winansi( $s ) {
+		if ( function_exists( 'mb_convert_encoding' ) ) {
+			return mb_convert_encoding( $s, 'Windows-1252', 'UTF-8' );
+		}
+		return (string) iconv( 'UTF-8', 'Windows-1252//TRANSLIT', $s );
+	}
+
 	/** Chaîne littérale à partir de la parenthèse ouvrante en $p ; $p avance après la fermante. */
 	private static function literal( $s, &$p ) {
 		$out   = '';

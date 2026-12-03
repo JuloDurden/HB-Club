@@ -3,7 +3,7 @@ Contributors: julodurden
 Tags: handball, club, sport, ffhb, résultats
 Requires at least: 6.1
 Requires PHP: 7.4
-Stable tag: 3.4.7
+Stable tag: 3.4.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -126,6 +126,9 @@ Copyright (C) 2026 Julien Clavel.
 Ce programme est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la Licence publique générale GNU (GPL) publiée par la Free Software Foundation, version 2 ou (à votre choix) toute version ultérieure. Il est distribué sans aucune garantie. Texte complet : fichier LICENSE.
 
 == Journal des versions ==
+
+= 3.4.8 =
+* Feuilles de match (mode « copie ») anonymisées pour le RGPD : noms de famille réduits à l'initiale (joueurs, officiels, arbitres, table, déroulé du match, remarques ; nom de naissance compris), numéros de licence masqués en gardant le numéro du club. Les copies déjà prises sont reprises au premier passage dans l'administration (ou à leur première consultation). Une feuille qui ne peut pas être anonymisée n'est jamais publiée.
 
 = 3.4.7 =
 * Résultats FFHB : salles des ententes portées par un autre club. Le flux iCal des lieux est lu sur le club porteur de l'équipe (ex. entente tenue par Pignan : matchs à Fabrègues), puis sur notre club.

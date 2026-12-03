@@ -12,6 +12,10 @@
  *                   site (dossier uploads protégé, noms non devinables,
  *                   en-tête X-Robots-Tag noindex).
  *
+ * RGPD : chaque copie est anonymisée avant d'être servie (noms de famille réduits à
+ * l'initiale, nom de naissance compris ; numéros de licence masqués, numéro du club gardé).
+ * Une feuille qui ne peut pas l'être n'est jamais publiée.
+ *
  * Seules les rencontres jouées et sans forfait ont une feuille exploitable
  * (la FFHB renvoie 404 pour un forfait, et une feuille vierge avant le match).
  */
@@ -31,6 +35,104 @@ class VHB_Fdm {
 
 	public static function init() {
 		add_action( 'template_redirect', array( __CLASS__, 'serve' ), 0 );
+		add_action( 'admin_init', array( __CLASS__, 'anonymiser_existantes' ) );
+	}
+
+	/** Version de la règle d'anonymisation : une copie d'une version antérieure est reprise. */
+	const ANONYME = 1;
+
+	/* Mots d'action du déroulé du match qui précèdent un nom (« 2MN DUPONT Lea »). */
+	const ACTIONS = array( 'MN', '2MN', 'AV', 'DIS', 'DISQ', 'TIR', 'BUT', 'TO', '7M', 'CR', 'CJ', 'CB' );
+
+	/**
+	 * Texte d'une feuille, anonymisé : « DUPONT Lea » → « D. Lea », « (Né.e MARTIN) » → « (Né.e M.) »,
+	 * licence « 6134078200810 » → « 6134078•••••• » (numéro du club gardé).
+	 */
+	public static function anonymiser_texte( $t ) {
+		if ( false !== strpos( $t, "Nom d'usage" ) ) {
+			return $t; // en-tête de colonne « NOM Prénom (Nom d'usage) »
+		}
+		$mot = "\p{Lu}(?:[\p{Lu}'\-]*\p{Lu})?";
+		$t   = (string) preg_replace( '/\b(\d{7})\d{6}\b/u', '$1••••••', $t );
+		$t   = (string) preg_replace_callback(
+			'/(N[ée]\.e )(' . $mot . '(?: ' . $mot . ')*)/u',
+			static function ( $m ) {
+				return $m[1] . mb_substr( $m[2], 0, 1 ) . '.';
+			},
+			$t
+		);
+		// ordre « Prénom NOM » (remarques : « Joueur Pierre DUPONT : Ne dispose pas... »)
+		$t = (string) preg_replace_callback(
+			"/(\\p{Lu}\\p{Ll}+(?:-\\p{Lu}\\p{Ll}+)? )(\\p{Lu}[\\p{Lu}'\\-]*\\p{Lu}(?: \\p{Lu}[\\p{Lu}'\\-]*\\p{Lu})*)(?=\\s*[:,;)]|\\s*$)/u",
+			static function ( $m ) {
+				return $m[1] . mb_substr( $m[2], 0, 1 ) . '.';
+			},
+			$t
+		);
+		return (string) preg_replace_callback(
+			'/((?:' . $mot . ' )+)(?=\p{Lu}\p{Ll})/u',
+			static function ( $m ) {
+				$mots = explode( ' ', trim( $m[1] ) );
+				$pre  = array();
+				while ( $mots && in_array( $mots[0], self::ACTIONS, true ) ) {
+					$pre[] = array_shift( $mots );
+				}
+				if ( ! $mots ) {
+					return $m[1];
+				}
+				return ( $pre ? implode( ' ', $pre ) . ' ' : '' ) . mb_substr( $mots[0], 0, 1 ) . '. ';
+			},
+			$t
+		);
+	}
+
+	/** PDF anonymisé, ou null si la feuille ne peut pas l'être (elle n'est alors pas publiée). */
+	public static function anonymiser_pdf( $pdf ) {
+		try {
+			$doc = new VHB_Pdf( $pdf );
+			$out = $doc->reecrire( array( __CLASS__, 'anonymiser_texte' ) );
+			new VHB_Pdf( $out ); // relisible
+			return $out;
+		} catch ( Throwable $e ) {
+			return null;
+		}
+	}
+
+	/** Copies prises avant l'anonymisation : reprises une fois (au plus 40 par passage). */
+	public static function anonymiser_existantes() {
+		if ( (int) get_option( 'vhb_ffhb_fdm_anonyme', 0 ) >= self::ANONYME || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$meta = get_option( self::META, array() );
+		$meta = is_array( $meta ) ? $meta : array();
+		$n    = 0;
+		foreach ( (array) glob( self::dir() . '/*.pdf' ) as $f ) {
+			$code = strtok( basename( (string) $f ), '-' );
+			if ( ! $f || (int) ( $meta[ $code ]['anonyme'] ?? 0 ) >= self::ANONYME ) {
+				continue;
+			}
+			if ( ++$n > 40 ) {
+				update_option( self::META, $meta, false );
+				return; // la suite au prochain passage dans l'administration
+			}
+			self::anonymiser_fichier( $f, $code, $meta );
+		}
+		update_option( self::META, $meta, false );
+		update_option( 'vhb_ffhb_fdm_anonyme', self::ANONYME, false );
+	}
+
+	/** Anonymise une copie en place ; la supprime si c'est impossible (elle sera reprise plus tard). */
+	private static function anonymiser_fichier( $f, $code, array &$meta ) {
+		$pdf = (string) file_get_contents( $f ); // phpcs:ignore
+		$out = self::anonymiser_pdf( $pdf );
+		if ( null === $out || false === file_put_contents( $f, $out ) ) { // phpcs:ignore
+			wp_delete_file( $f );
+			unset( $meta[ $code ] );
+			return false;
+		}
+		$meta[ $code ]            = is_array( $meta[ $code ] ?? null ) ? $meta[ $code ] : array( 't' => time() );
+		$meta[ $code ]['anonyme'] = self::ANONYME;
+		return true;
 	}
 
 	public static function valid( $code ) {
@@ -136,11 +238,16 @@ class VHB_Fdm {
 			if ( '%PDF' !== substr( $pdf, 0, 4 ) || strlen( $pdf ) > self::MAX_OCTETS ) {
 				continue;
 			}
+			$pdf = self::anonymiser_pdf( $pdf );
+			if ( null === $pdf ) {
+				continue; // jamais publiée en clair
+			}
 			if ( false !== file_put_contents( self::path( $code ), $pdf ) ) { // phpcs:ignore
 				++$added;
 				$meta[ $code ] = array(
-					't'     => time(),
-					'final' => $match && time() >= $match + self::DELAI_FINAL,
+					't'       => time(),
+					'final'   => $match && time() >= $match + self::DELAI_FINAL,
+					'anonyme' => self::ANONYME,
 				);
 			}
 		}
@@ -160,6 +267,19 @@ class VHB_Fdm {
 			nocache_headers();
 			header( 'X-Robots-Tag: noindex, nofollow' );
 			exit( 'Feuille de match introuvable.' );
+		}
+		// copie antérieure à l'anonymisation : traitée avant d'être servie
+		$meta = get_option( self::META, array() );
+		$meta = is_array( $meta ) ? $meta : array();
+		if ( (int) ( $meta[ $code ]['anonyme'] ?? 0 ) < self::ANONYME ) {
+			$ok = self::anonymiser_fichier( self::path( $code ), $code, $meta );
+			update_option( self::META, $meta, false );
+			if ( ! $ok ) {
+				status_header( 404 );
+				nocache_headers();
+				header( 'X-Robots-Tag: noindex, nofollow' );
+				exit( 'Feuille de match indisponible.' );
+			}
 		}
 		$r    = $ctx['rencontre'];
 		$name = sanitize_file_name( 'VHB-' . $ctx['equipe'] . '-' . ( $r['tour'] ?? 'J' . (int) $r['journee'] ) . '-' . $r['domicile'] . '-' . $r['exterieur'] ) . '.pdf';
