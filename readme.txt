@@ -3,7 +3,7 @@ Contributors: julodurden
 Tags: handball, club, sport, ffhb, résultats
 Requires at least: 6.1
 Requires PHP: 7.4
-Stable tag: 3.4.8
+Stable tag: 3.4.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -126,6 +126,10 @@ Copyright (C) 2026 Julien Clavel.
 Ce programme est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la Licence publique générale GNU (GPL) publiée par la Free Software Foundation, version 2 ou (à votre choix) toute version ultérieure. Il est distribué sans aucune garantie. Texte complet : fichier LICENSE.
 
 == Journal des versions ==
+
+= 3.4.9 =
+* Résultats FFHB : 2e phase dans la même compétition FFHB (autre poule, autre page équipe) acceptée, au lieu d'être refusée comme doublon. Seule une adresse saisie deux fois est ignorée.
+* Rencontres d'une équipe lues par son identifiant et sa poule : une page de 1re phase ne reprend plus les matchs de la 2e phase (même nom d'équipe), avec les dates de la bonne poule. Équipe de 2e phase trouvée sur sa page, nom de phase juste, club porteur de l'entente retrouvé.
 
 = 3.4.8 =
 * Feuilles de match (mode « copie ») anonymisées pour le RGPD : noms de famille réduits à l'initiale (joueurs, officiels, arbitres, table, déroulé du match, remarques ; nom de naissance compris), numéros de licence masqués en gardant le numéro du club. Les copies déjà prises sont reprises au premier passage dans l'administration (ou à leur première consultation). Une feuille qui ne peut pas être anonymisée n'est jamais publiée.

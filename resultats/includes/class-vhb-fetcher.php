@@ -226,7 +226,26 @@ class VHB_Fetcher {
 			}
 		}
 		if ( ! $nous ) {
+			// 2e phase : l'équipe n'est pas dans la liste « equipes » (celle de la 1re phase), mais dans l'équipe choisie et les options du sélecteur.
+			$autres = array_merge( array( $d['selected_equipe'] ?? array() ), (array) ( $d['equipe_options'] ?? array() ) );
+			foreach ( $autres as $e ) {
+				if ( is_array( $e ) && (string) ( $e['ext_equipeId'] ?? '' ) === $eid ) {
+					$nous = $e;
+					break;
+				}
+			}
+		}
+		if ( ! $nous ) {
 			throw new VHB_Fetch_Exception( 'Équipe ' . $eid . ' introuvable dans la page FFHB (URL de saison précédente ?).' );
+		}
+		if ( empty( $nous['ext_structureId'] ) && ! empty( $nous['structureId'] ) ) {
+			// numéro FFHB du club porteur, repris d'une autre équipe du même club
+			foreach ( (array) ( $d['equipes'] ?? array() ) as $e ) {
+				if ( (string) ( $e['structureId'] ?? '' ) === (string) $nous['structureId'] && ! empty( $e['ext_structureId'] ) ) {
+					$nous['ext_structureId'] = $e['ext_structureId'];
+					break;
+				}
+			}
 		}
 		$libelle   = (string) $nous['libelle'];
 		$id_nous   = (string) ( $nous['id'] ?? '' );
@@ -256,7 +275,14 @@ class VHB_Fetcher {
 			}
 		}
 
+		// phase de la poule de l'équipe (la page liste toutes les phases de la compétition)
 		$phase = (array) ( ( $d['phases'] ?? array() )[0] ?? array() );
+		foreach ( (array) ( $d['phases'] ?? array() ) as $ph ) {
+			if ( isset( $poule['phaseId'] ) && (string) ( $ph['id'] ?? '' ) === (string) $poule['phaseId'] ) {
+				$phase = (array) $ph;
+				break;
+			}
+		}
 
 		// Source B : lieux.
 		$lieux = $this->lieux_ics( $comp, $structure );
@@ -267,8 +293,12 @@ class VHB_Fetcher {
 			$ext = (string) ( $r['equipe2Libelle'] ?? '' );
 			$e1  = (string) ( $r['equipe1Id'] ?? '' );
 			$e2  = (string) ( $r['equipe2Id'] ?? '' );
-			$est_nous_1 = ( '' !== $id_nous && $e1 === $id_nous ) || $dom === $libelle;
-			$est_nous_2 = ( '' !== $id_nous && $e2 === $id_nous ) || $ext === $libelle;
+			if ( '' !== $poule_int && isset( $r['pouleId'] ) && (string) $r['pouleId'] !== $poule_int ) {
+				continue; // autre poule ou autre phase de la compétition
+			}
+			// Par l'identifiant de l'équipe ; le nom seulement s'il manque (une 2e phase garde le même nom).
+			$est_nous_1 = '' !== $id_nous ? $e1 === $id_nous : $dom === $libelle;
+			$est_nous_2 = '' !== $id_nous ? $e2 === $id_nous : $ext === $libelle;
 			if ( ! $est_nous_1 && ! $est_nous_2 ) {
 				continue; // rencontre d'une autre équipe
 			}

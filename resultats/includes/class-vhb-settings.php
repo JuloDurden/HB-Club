@@ -110,8 +110,8 @@ class VHB_Settings {
 		$seen = array();
 		foreach ( $rows as $c ) {
 			$url = self::resolve_url( (string) ( $c['url'] ?? '' ), $saison );
-			$cle = self::comp_key( $url );
-			if ( '' === $url || '' === $cle || isset( $seen[ $cle ] ) ) {
+			$cle = self::cle_unique( $url, $seen );
+			if ( '' === $url || '' === $cle ) {
 				continue;
 			}
 			$seen[ $cle ] = true;
@@ -123,6 +123,29 @@ class VHB_Settings {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Clé d'une compétition dans une équipe : l'identifiant de compétition FFHB, ou
+	 * « compétition-équipe » quand la même compétition revient pour une autre poule
+	 * (2e phase : même compétition, autre page équipe). '' si c'est un vrai doublon.
+	 *
+	 * @param array<string,bool> $deja clés déjà prises, complété
+	 */
+	public static function cle_unique( $url, array &$deja ) {
+		$cle = self::comp_key( $url );
+		if ( '' === $cle ) {
+			return '';
+		}
+		if ( isset( $deja[ $cle ] ) ) {
+			$eq  = preg_match( '#/equipe-([0-9]+)#', (string) $url, $m ) ? $m[1] : '';
+			$cle = '' !== $eq ? $cle . '-' . $eq : '';
+			if ( '' === $cle || isset( $deja[ $cle ] ) ) {
+				return '';
+			}
+		}
+		$deja[ $cle ] = true;
+		return $cle;
 	}
 
 	/** Identifiant de compétition FFHB lu dans l'URL de la page équipe (« …-32594/equipe-… »). */
@@ -280,12 +303,12 @@ class VHB_Settings {
 				if ( '/' !== substr( $url, -1 ) ) {
 					$url .= '/';
 				}
-				$cle = self::comp_key( $url );
-				if ( isset( $cles[ $cle ] ) ) {
-					add_settings_error( self::OPTION, 'dup-' . $slug . $cle, sprintf( 'Compétition en double ignorée pour « %s ».', $nom ) );
+				// même adresse saisie deux fois : ignorée ; même compétition, autre poule (2e phase) : gardée
+				$cle = self::cle_unique( str_replace( '{saison}', 'saison-0000-0000-0', $url ), $cles );
+				if ( '' === $cle ) {
+					add_settings_error( self::OPTION, 'dup-' . $slug . count( $comps ), sprintf( 'Adresse en double ignorée pour « %s ».', $nom ) );
 					continue;
 				}
-				$cles[ $cle ] = true;
 				$comps[]      = array(
 					'url' => $url,
 					'nom' => sanitize_text_field( (string) ( $c['nom'] ?? '' ) ),
